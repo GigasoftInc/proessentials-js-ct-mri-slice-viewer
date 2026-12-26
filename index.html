@@ -1,0 +1,150 @@
+<!doctype html>
+<!--
+  ProEssentialsJS -- Copyright 1994-2026 Gigasoft, Inc. All rights reserved.
+  Commercial product, free for commercial use under USD 250,000 annual
+  revenue. See PEJS-LICENSE.md -- https://www.gigasoft.com
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D CT - MRI Medical Image Viewer - ProEssentialsJS</title>
+<meta name="description" content="A 3D medical image viewer on WebGPU. A head as CT, MRI and tissue photos, with linked axial, coronal and sagittal slices.">
+<link rel="icon" href="favicon.ico" sizes="any">
+<style>
+  :root { --back: #101418; --text: #fff; --quiet: #9fb4c4; --control: #2a333c; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--back); color: var(--text); font: 14px "Segoe UI", system-ui, sans-serif; }
+  #Page { display: grid; height: 100dvh; grid-template: minmax(0, 1fr) auto / 180px minmax(0, 1fr) minmax(0, 0.45fr); }
+  #Side { grid-row: span 2; display: flex; flex-direction: column; padding: 4px 10px 12px 14px; overflow-y: auto; }
+  #Side h2 { font: inherit; color: var(--quiet); margin: 14px 0 4px; }
+  #Side label { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  #Side input[type=radio] { margin: 0; }
+  #Side select, #Side button { font: inherit; color: var(--text); background: var(--control); border: 1px solid #3c4854; border-radius: 4px; padding: 6px; }
+  #Side button { margin-top: 8px; cursor: pointer; }
+  #Side :disabled { opacity: 0.45; }
+  input[type=range] { width: 100%; margin: 0; accent-color: #9fd8f5; }
+  .note { font-size: 11px; color: var(--quiet); }
+  a { color: #6fd8f5; }
+  #ValueNote { min-height: 60px; margin: 8px 0 0; }
+  #Credit { margin-top: auto; padding-top: 12px; }
+  #Slices { display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 4px; padding-left: 4px; }
+  .chart { min-width: 0; min-height: 0; overflow: hidden; background: #000; touch-action: none; }
+  .chart .pe-control canvas:focus { outline: none; }
+  #Bars { grid-column: 2 / span 2; display: grid; grid-template-columns: 70px 1fr 60px; align-items: center; gap: 6px 10px; padding: 10px 12px 12px 8px; }
+  #Bars output { text-align: right; }
+  #Message { position: fixed; inset: 0; display: grid; place-items: center; background: var(--back); padding: 20px; }
+  #Help { max-width: 520px; background: #1b2229; color: var(--text); border: 1px solid #3c4854; border-radius: 8px; line-height: 1.4; }
+  #Help::backdrop { background: #000a; }
+  #Help h2 { font-size: 18px; margin: 0 0 8px; }
+  #Help h3 { font-size: 14px; margin: 12px 0 2px; }
+  #Help ol { margin: 0; padding-left: 20px; }
+  #Help p { margin: 10px 0 0; }
+  #Help button { float: right; margin-top: 12px; padding: 6px 24px; }
+  /* Phones: everything on one screen, so a finger never has to scroll across a chart. */
+  @media (max-width: 760px), (max-height: 500px) {
+    html, body { overflow: hidden; overscroll-behavior: none; touch-action: manipulation; }
+    #Page { gap: 4px; }
+    #Slices { display: contents; }
+    #Side { flex-flow: row wrap; align-content: start; gap: 2px 8px; padding: 6px 8px; font-size: 13px; overscroll-behavior: contain; }
+    #Side h2 { margin: 0; font-size: 12px; }
+    #Side .heading, #ValueNote, #Credit br { display: none; }
+    #Side label { gap: 6px; white-space: nowrap; }
+    #Side h2 label { padding: 0; }
+    #Side select, #Side button { min-width: 0; margin: 0; padding: 4px; font-size: 12px; white-space: nowrap; }
+    #Credit { flex: 0 0 100%; margin: 0; padding: 2px 0 0; }
+    #Credit a { margin-right: 6px; }
+    input[type=range] { height: 24px; }
+    #Help { max-height: calc(100dvh - 24px); }
+  }
+  /* Upright: head, slices in a row, sliders, controls. */
+  @media (max-width: 760px) and (min-height: 500.1px) {
+    #Page { grid-template: minmax(0, 1fr) min(36vw, 26dvh) auto auto / repeat(3, minmax(0, 1fr)); }
+    #HeadChart { grid-area: 1 / 1 / auto / span 3; }
+    #Bars { grid-area: 3 / 1 / auto / span 3; gap: 0 10px; padding: 0 12px; }
+    #Side { grid-area: 4 / 1 / auto / span 3; justify-content: space-between; padding-top: 0; }
+    #Side::before { content: ''; flex: 0 0 100%; order: 1; }
+    #Side select, #Side button { flex: 1 0 25%; order: 2; }
+    #Side h2 { flex: 1 0 40%; order: 3; }
+    #Side input[type=range] { flex: 1 0 40%; order: 4; }
+    #Credit { order: 5; }
+  }
+  /* On its side: controls, head, and a square with the three slices and the sliders. */
+  @media (max-height: 500px) {
+    #Page { grid-template: repeat(2, minmax(0, 1fr)) / 140px minmax(0, 1fr) repeat(2, min(50dvh, 23vw)); }
+    #Side { grid-area: 1 / 1 / span 2; }
+    #Side > label { flex: 1 0 40%; }
+    #Side :is(h2, select, input[type=range]) { flex: 0 0 100%; }
+    #Side button { flex: 1 0 auto; }
+    #HeadChart { grid-area: 1 / 2 / span 2; }
+    #AxialChart { grid-area: 1 / 3; }
+    #CoronalChart { grid-area: 1 / 4; }
+    #SagittalChart { grid-area: 2 / 3; }
+    #Bars { grid-area: 2 / 4; grid-template-columns: auto 1fr; grid-auto-flow: dense; align-content: space-evenly; gap: 0; padding: 0 10px; }
+    #Bars input { grid-column: span 2; }
+  }
+</style>
+</head>
+<body>
+<div id="Page">
+  <div id="Side">
+    <h2 class="heading">Surface</h2>
+    <label><input type="radio" name="Surface" id="SkinButton" checked> Skin</label>
+    <label><input type="radio" name="Surface" id="SkullButton"> Skull</label>
+    <h2 class="heading">Slices</h2>
+    <label><input type="radio" name="Source" value="ct" id="CtButton"> CT</label>
+    <label><input type="radio" name="Source" value="mri" id="MriButton"> MRI</label>
+    <label><input type="radio" name="Source" value="photo" id="PhotoButton" checked> Tissue photos</label>
+    <h2 class="heading"><label for="PaletteBox">Palette</label></h2>
+    <select id="PaletteBox"><option value="grey">Grey</option><option value="bone">Bone</option><option value="hot">Hot</option></select>
+    <h2><label for="LevelSlider">Window level</label></h2>
+    <input type="range" id="LevelSlider">
+    <h2><label for="WidthSlider">Window width</label></h2>
+    <input type="range" id="WidthSlider">
+    <p id="ValueNote" class="note"></p>
+    <button id="ResetButton">Reset view</button>
+    <button id="HelpButton">Help ?</button>
+    <p id="Credit" class="note"><a href="https://www.gigasoft.com" target="_blank" rel="noopener noreferrer">ProEssentialsJS by Gigasoft</a><br><br>Courtesy of the U.S. National Library of Medicine. Not for diagnostic use.</p>
+  </div>
+  <div id="HeadChart" class="chart"></div>
+  <div id="Slices">
+    <div id="AxialChart" class="chart"></div>
+    <div id="CoronalChart" class="chart"></div>
+    <div id="SagittalChart" class="chart"></div>
+  </div>
+  <div id="Bars">
+    <label for="AxialBar" style="color:#40e070">Axial</label><input type="range" id="AxialBar" min="0"><output id="AxialText"></output>
+    <label for="CoronalBar" style="color:#50b0ff">Coronal</label><input type="range" id="CoronalBar" min="0"><output id="CoronalText"></output>
+    <label for="SagittalBar" style="color:#ffc040">Sagittal</label><input type="range" id="SagittalBar" min="0"><output id="SagittalText"></output>
+  </div>
+</div>
+<div id="Message">Loading the scans ...</div>
+
+<dialog id="Help">
+  <h2>3D CT - MRI Medical Image Viewer Help</h2>
+  <p>One head as CT, MRI and tissue photos, cut open in 3D. The 3D head and the slices always show the same position.</p>
+  <h3>Slices</h3>
+  <ol><li>Sliders move the axial, coronal and sagittal slice. The axial slice cuts the head.</li><li>Click or drag in a slice moves the other two.</li><li>Mouse Wheel over a slice steps through it.</li></ol>
+  <h3>3D Head</h3>
+  <ol><li>Left button and drag to rotate.</li><li>Shift + Left button drag to translate.</li><li>Mouse Wheel zooms in and out.</li></ol>
+  <p>Palette, Window level and Window width work with CT and MRI. They are disabled for the tissue photos, which have their own colors.<br>
+  Window level is the scan value in the middle of the palette.<br>
+  Window width is the range of values the palette covers. A smaller width gives more contrast.</p>
+  <p>Grey parts in the photo slices, such as the ears, are CT. The photos do not reach there.</p>
+  <p>This demo reads raw CT and MRI values, not DICOM files. To view DICOM medical data, read the files with a DICOM library and pass the values to the Volume class.</p>
+  <p>Reset view returns to the first position and view.</p>
+  <p>Scans courtesy of the U.S. National Library of Medicine. Not for diagnostic use.</p>
+  <h3>About</h3>
+  <p>Made with <a href="https://www.gigasoft.com" target="_blank" rel="noopener noreferrer">ProEssentialsJS</a>, the Gigasoft C++ charting engine compiled to WebAssembly, drawn with WebGPU. Free for commercial use by organizations under USD 250,000 annual gross revenue, see <a href="https://gigasoft.com/license" target="_blank" rel="noopener noreferrer">gigasoft.com/license</a>.</p>
+  <p>This demo is on GitHub: <a href="https://github.com/GigasoftInc/proessentials-js-ct-mri-slice-viewer" target="_blank" rel="noopener noreferrer">proessentials-js-ct-mri-slice-viewer</a>. Clone it and run npm start.</p>
+  <form method="dialog"><button autofocus>OK</button></form>
+</dialog>
+
+<script>
+  if (location.protocol === 'file:')
+    document.getElementById('Message').textContent = 'This page needs a web server. Run "npm start" in this folder and open http://localhost:3000';
+</script>
+<script src="lib/proessentials.iife.js"></script>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>
