@@ -141,7 +141,7 @@ order. File names, sizes and levels of this demo are at the top of `app/main.js`
 | `app/surface-worker.js` | Builds one surface in a web worker |
 | `app/volume.js` | Raw data |
 | `app/photo-stack.js` | Color pictures from a zip file |
-| `lib/` | ProEssentialsJS 11.1.2 with typings, editor intellisense works with no configuration |
+| `lib/` | ProEssentialsJS 11.2.0 with typings, editor intellisense works with no configuration |
 
 ---
 
